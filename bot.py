@@ -726,7 +726,7 @@ async def start_forwarding():
     global forward_task, state
 
     if not await is_logged_in():
-        return False, "Not logged in. Use /login first."
+        return False, "User account isn't signed in. Run `python3 bot.py --login` in a trusted interactive server terminal."
     sources = source_list()
     if not sources or not state["dest"]:
         return False, "Set source and destination first."
@@ -1028,15 +1028,10 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update): return
     logged_in = await is_logged_in()
     kb = [["/login"], ["/setsource", "/setdest"], ["/begin", "/stop"], ["/pause", "/resume"], ["/scan", "/status"], ["/stats", "/restart"]]
-    inline = InlineKeyboardMarkup([
-        [InlineKeyboardButton("▶️ Begin", callback_data="control:begin"), InlineKeyboardButton("⏹ Stop", callback_data="control:stop")],
-        [InlineKeyboardButton("⏸ Pause", callback_data="control:pause"), InlineKeyboardButton("▶️ Resume", callback_data="control:resume")],
-        [InlineKeyboardButton("📊 Status", callback_data="control:status"), InlineKeyboardButton("🔎 Scan destination", callback_data="control:scan")],
-    ])
     await update.message.reply_text(
         "👋 *Video Forwarder Bot*\n\n"
-        f"{'✅ Userbot logged in' if logged_in else '⚠️ Not logged in — use /login first'}\n\n"
-        "• /login — login your Telegram account\n"
+        f"{'✅ Userbot logged in' if logged_in else '⚠️ Not logged in — sign in from a trusted server terminal'}\n\n"
+        "• /login — check user-account sign-in status\n"
         "• /setsource `@channel` — set source\n"
         "• /setdest `@channel or id` — set destination\n"
         "• /begin — start forwarding\n"
@@ -1055,7 +1050,6 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         parse_mode="Markdown",
         reply_markup=ReplyKeyboardMarkup(kb, resize_keyboard=True),
     )
-    await update.message.reply_text("Quick controls:", reply_markup=inline)
 
 async def cmd_setsource(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update): return
@@ -1132,16 +1126,6 @@ async def cmd_setdest(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def cmd_begin(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update): return
-    if not ctx.args or ctx.args[0].casefold() != "confirm":
-        saved = state.get("last_ids", {}).get(state.get("source"), state.get("last_id", 0))
-        await update.message.reply_text(
-            f"Start forwarding from the saved checkpoint (message {saved}) and keep watching for new videos?",
-            reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("Confirm begin", callback_data="control:begin_confirm"),
-                InlineKeyboardButton("Cancel", callback_data="control:begin_cancel"),
-            ]]),
-        )
-        return
     await update.message.reply_text("⏳ Starting forwarder...")
     ok, msg = await start_forwarding()
     await update.message.reply_text(("✅ " if ok else "❌ ") + msg)
@@ -1384,20 +1368,9 @@ async def callback_control(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     await query.answer()
     action = query.data.partition(":")[2]
-    if action == "begin":
-        saved = state.get("last_ids", {}).get(state.get("source"), state.get("last_id", 0))
-        await query.message.reply_text(
-            f"Start from saved checkpoint (message {saved}) and keep watching for new videos?",
-            reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("Confirm begin", callback_data="control:begin_confirm"),
-                InlineKeyboardButton("Cancel", callback_data="control:begin_cancel"),
-            ]]),
-        )
-    elif action == "begin_confirm":
+    if action in {"begin", "begin_confirm"}:
         ok, text = await start_forwarding()
         await query.message.reply_text(("✅ " if ok else "❌ ") + text)
-    elif action == "begin_cancel":
-        await query.message.reply_text("Begin cancelled. Nothing changed.")
     elif action == "stop":
         await query.message.reply_text("Stop forwarding and cancel the current item?", reply_markup=InlineKeyboardMarkup([[
             InlineKeyboardButton("Confirm stop", callback_data="control:stop_confirm"),
@@ -1471,8 +1444,8 @@ async def post_init(app: Application):
             ok, msg = await start_forwarding()
             log.info("Resume: %s — %s", ok, msg)
     else:
-        log.info("Userbot not logged in. Admin must use /login.")
-        await send_admin("⚠️ Bot started but userbot is not logged in.\nSend /login to authenticate.")
+        log.info("Userbot not logged in. Sign in from a trusted interactive terminal using: python3 bot.py --login")
+        await send_admin("⚠️ Bot started, but the user account is not signed in. Run `python3 bot.py --login` in a trusted interactive server terminal; don't send the Telegram code to this bot.")
 
 
 async def run():
